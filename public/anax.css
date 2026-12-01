@@ -383,3 +383,34 @@
   .dm-aviso { animation: none; }
   .ax-pill, .dm-camara, .dm-pasos i::after { transition: none; }
 }
+
+/* ── Medidas comunes de ANAX (idénticas en Firma y Reservas) ──────────────
+   Cabecera 80 px · logo 22 px · etiqueta del producto 15 px
+   Botón de la cabecera 40 px / 15 px · botón principal 54 px / 16,5 px · botón normal 44 px / 15 px
+   Móvil (≤ 640 px): cabecera 64 px · logo 20 px · botón de la cabecera 38 px / 14 px */
+.ax-nav { height: 80px; padding: 0 24px; box-sizing: border-box; }
+.ax-marca { gap: 12px; }
+.ax-marca .anax-logo { height: 22px; }
+.ax-producto { font-size: 15px; line-height: 1; font-weight: 500; padding: 3px 0 3px 12px; }
+.ax-nav nav a:not(.ax-pill) { font-size: 15px; }
+.ax-pill { min-height: 44px; padding: 0 20px; font-size: 15px; line-height: 1; box-sizing: border-box; }
+.ax-pill-grande { min-height: 54px; padding: 0 28px; font-size: 16.5px; }
+.ax-nav .ax-pill, .ax-etiqueta-demo { min-height: 40px; height: 40px; padding: 0 18px; font-size: 15px; display: inline-flex; align-items: center; box-sizing: border-box; }
+.ax-etiqueta-demo { font-size: 12.5px; letter-spacing: .1em; text-transform: uppercase; }
+.ax-pill svg { width: 16px; height: 16px; }
+.ax-pill-grande svg { width: 18px; height: 18px; }
+/* Barra de la demo: icono 40 px y «Lo quiero» como el botón de la cabecera */
+.dm-barra .ax-pill { min-height: 40px; height: 40px; padding: 0 18px; font-size: 15px; }
+.anax-icono-logo { width: 30px; }
+@media (max-width: 640px) {
+  .ax-nav { height: 64px; padding: 0 16px; }
+  .ax-marca .anax-logo { height: 20px; }
+  .ax-producto { font-size: 14px; }
+  .ax-nav .ax-pill, .ax-etiqueta-demo, .dm-barra .ax-pill { min-height: 38px; height: 38px; padding: 0 14px; font-size: 14px; }
+  .ax-etiqueta-demo { font-size: 12px; }
+}
+@media (max-width: 640px) {
+  /* En el móvil el botón principal ocupa todo el ancho, como en Reservas */
+  .ax-cta { align-items: stretch; }
+  .ax-cta .ax-pill-grande, .ax-final-botones .ax-pill-grande { width: 100%; }
+}
