@@ -1,22 +1,27 @@
-/* Consentimientos Digitales · demo */
+/* ANAX · Firma — formulario del cliente y panel del estudio */
+@font-face { font-family: "Instrument Sans"; src: url("/static/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Unbounded"; src: url("/static/fonts/unbounded.woff2") format("woff2"); font-weight: 200 900; font-display: swap; }
 :root {
-  --accent: #1f1f2e;
+  --accent: #0b0b0d;
   --accent-ink: #ffffff;
-  --bg: #f5f4f1;
+  --bg: #f2f3f5;
   --surface: #ffffff;
-  --ink: #17171f;
-  --muted: #6b6b78;
-  --line: #e4e2dd;
-  --soft: #faf9f7;
-  --ok: #2f7d4f;
-  --ok-bg: #e7f4ec;
-  --warn: #9a5b00;
-  --warn-bg: #fdf1dc;
+  --ink: #0e0f12;
+  --muted: #50545e;
+  --line: #dcdfe5;
+  --soft: #f6f7f9;
+  --ok: #157a3c;
+  --ok-bg: #e2f3e8;
+  --warn: #8f5300;
+  --warn-bg: #fbefd9;
   --bad: #b3261e;
   --bad-bg: #fbe9e7;
-  --radius: 14px;
-  --shadow: 0 1px 2px rgba(20, 20, 30, .05), 0 8px 24px -12px rgba(20, 20, 30, .12);
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --x: #2e7bff;
+  --x-texto: #1858d6;
+  --radius: 16px;
+  --shadow: 0 1px 2px rgba(14, 15, 18, .04), 0 10px 28px -16px rgba(14, 15, 18, .18);
+  --font: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --display: "Unbounded", "Instrument Sans", system-ui, sans-serif;
   --mono: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
 }
 
@@ -246,3 +251,102 @@ table.list tr.link:hover td { background: var(--soft); }
   margin: 0 0 16px; padding: 10px 12px; border-radius: 10px;
   background: var(--warn-bg); color: var(--warn); font-size: .88rem;
 }
+
+/* ================================================================
+   Capa ANAX (dic. 2026): botones píldora, panel negro con la X azul,
+   «Tu estudio hoy», atención y actividad. El color del estudio solo
+   se usa en lo que ve su cliente (formulario, PDF, correos).
+   ================================================================ */
+body { font-family: var(--font); -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2.5px solid var(--x); outline-offset: 2px; }
+.btn { border-radius: 999px; font-weight: 600; padding: .72em 1.3em; }
+.btn.small { border-radius: 999px; padding: .5em 1em; }
+.btn.ghost { border-width: 1.5px; }
+.btn.blanco { background: #fff; color: #000; }
+.card { border-radius: var(--radius); border-color: var(--line); }
+.card h2, .topbar h1 { font-family: var(--display); font-weight: 600; letter-spacing: -.02em; }
+.card h2 { font-size: 1rem; }
+.topbar h1 { font-size: 1.55rem; }
+table.list th { text-transform: none; letter-spacing: 0; font-size: .78rem; font-weight: 600; }
+.hash { font-size: .76rem; }
+
+/* Panel: barra lateral negra, el estudio debajo de la marca */
+.panel-body { --accent: #0b0b0d; --accent-ink: #ffffff; }
+.panel { background: linear-gradient(to right, #000 236px, var(--bg) 236px); }
+.side { background: #000; color: #e9eaee; }
+.side-anax { display: flex; align-items: center; gap: 10px; padding: 6px 10px 22px; text-decoration: none; color: #fff; }
+.side-anax .anax-logo { height: 16px; width: auto; color: #fff; }
+.side-anax span { font-size: .82rem; color: #9ea3ad; padding-left: 10px; border-left: 1.5px solid #2c2e34; }
+.side .brand { background: #101114; border-radius: 14px; padding: 10px; margin: 0 0 16px; }
+.side .brand .dot { background: #fff; color: #000; border-radius: 10px; }
+.side .brand small { color: #9ea3ad; }
+.side nav a { color: #b9bdc6; border-radius: 12px; }
+.side nav a:hover { background: #15161a; }
+.side nav a.on { background: #fff; color: #000; }
+.side nav a.on svg { opacity: 1; }
+.side .bottom a { color: #b9bdc6; }
+.side .bottom .btn.ghost { color: #c9ccd3 !important; border-color: #2c2e34 !important; }
+.demo-bar { background: #e6eeff; color: #133e95; border-radius: 14px; }
+.en-marco .demo-bar { display: none; }
+
+/* «Tu estudio hoy» */
+.hoy { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; align-items: center; background: #0b0b0d; color: #fff; border-radius: 20px; padding: 22px 24px; margin-bottom: 18px; position: relative; overflow: hidden; }
+.hoy::after { content: ""; position: absolute; right: -40px; bottom: -60px; width: 220px; height: 26px; background: var(--x); border-radius: 20px; transform: rotate(-45deg); opacity: .9; }
+.hoy-eti { display: inline-flex; align-items: center; gap: 8px; font-size: .78rem; font-weight: 600; color: #9fc0ff; }
+.hoy-eti::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; }
+.hoy p { font-family: var(--display); font-weight: 500; font-size: 1.12rem; line-height: 1.35; margin: 10px 0 16px; max-width: 34ch; }
+.hoy-cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; position: relative; z-index: 1; }
+.hoy-cifras div { background: #17181c; border: 1px solid #26282e; border-radius: 14px; padding: 14px; }
+.hoy-cifras b { display: block; font-family: var(--display); font-size: 1.7rem; font-weight: 600; }
+.hoy-cifras span { color: #aeb2bb; font-size: .8rem; }
+
+.atencion, .actividad { list-style: none; margin: 0; padding: 0; }
+.atencion li { display: grid; grid-template-columns: 12px 1fr auto; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.atencion li:last-child { border-bottom: 0; }
+.atencion b { display: block; font-size: .92rem; }
+.atencion small { color: var(--muted); }
+.aten-ico { width: 10px; height: 10px; border-radius: 50%; }
+.aten-ico.tinta { background: var(--x); }
+.aten-ico.salud { background: #d97706; }
+.aten-ico.cumple { background: #16a34a; }
+.vivo { display: inline-flex; align-items: center; gap: 6px; font: 600 .78rem var(--font); color: var(--ok); letter-spacing: 0; }
+.vivo::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: vivo 1.6s ease-in-out infinite; }
+@keyframes vivo { 50% { opacity: .25; } }
+.actividad li { display: grid; grid-template-columns: 74px 1fr auto; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: .88rem; align-items: baseline; }
+.actividad li:last-child { border-bottom: 0; }
+.actividad time { font: .76rem var(--mono); color: var(--muted); }
+.actividad a { font-weight: 600; font-size: .84rem; }
+.recien { background: var(--x); color: #fff; border-radius: 16px; padding: 14px 18px; margin-bottom: 16px; animation: pop .35s ease-out; }
+
+/* Formulario del cliente: tipografía de la casa, el color sigue siendo el del estudio */
+.pub-head .name { font-family: var(--display); font-weight: 600; letter-spacing: -.01em; }
+.pub-card { border-radius: 22px; }
+.step h2 { font-family: var(--display); font-weight: 600; letter-spacing: -.02em; font-size: 1.25rem; }
+.step-kicker { text-transform: none; letter-spacing: 0; font-size: .8rem; }
+.check .opt { text-transform: none; letter-spacing: 0; font-size: .78rem; }
+.seg, .choice span, .check, input[type=text], input[type=email], input[type=tel], input[type=date], input[type=password], input[type=number], input[type=search], select, textarea { border-radius: 12px; }
+.anax-sello { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 14px auto 0; color: #6b6f79; text-decoration: none; font-size: .78rem; }
+.anax-sello .anax-sello-logo { height: 11px; width: auto; color: #3a3d44; }
+
+@media (max-width: 860px) {
+  .panel { background: var(--bg); }
+  .side-anax { padding: 4px 6px; }
+  .side .brand { margin: 0; padding: 6px 8px; }
+  .hoy { grid-template-columns: 1fr; }
+  .hoy::after { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vivo::before { animation: none; }
+  .recien, .flash { animation: none; }
+}
+
+/* Envíos masivos */
+.progreso { height: 8px; border-radius: 8px; background: var(--soft); border: 1px solid var(--line); overflow: hidden; margin-top: 14px; }
+.progreso span { display: block; height: 100%; background: var(--x); transition: width .4s; }
+
+/* Panel dentro de la demo (iframe): más compacto y sin desbordar */
+.cols > * { min-width: 0; }
+.en-marco .panel { grid-template-columns: 200px 1fr; background: linear-gradient(to right, #000 200px, var(--bg) 200px); }
+.en-marco .side { padding: 16px 10px; }
+.en-marco .main { padding: 20px 22px 40px; }
+@media (max-width: 860px) { .en-marco .panel { grid-template-columns: 1fr; background: var(--bg); } }
