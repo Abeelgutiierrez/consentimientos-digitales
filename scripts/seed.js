@@ -166,4 +166,4 @@ if (require.main === module) {
   seed().catch((err) => { console.error(err); process.exit(1); });
 }
 
-module.exports = { seed };
+module.exports = { seed, studio, addPeople, PEOPLE_A, PEOPLE_B, INK_BRANDS, PMU_INK };

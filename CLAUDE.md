@@ -24,8 +24,21 @@ de marketing).
 - `lib/pdf.js` PDF con pdf-lib (fuentes estándar → solo WinAnsi, usar `clean()`).
 - `lib/content.js` textos legales, cuestionario de salud, servicios. Versionados con `CONSENT_VERSION`.
 - `lib/signature.js` firma vectorial `{w,h,strokes}` → SVG / PDF.
-- `lib/email.js` cumpleaños (bandeja simulada o Resend si hay `RESEND_API_KEY`).
+- `lib/email.js` correos a clientes, siempre solo si `client.marketing` y con enlace de baja (`/baja/:token`):
+  felicitación automática (cada hora), envío forzado o mensaje libre desde la ficha, y envíos masivos
+  (`campaigns`, uno a uno en segundo plano, se retoman al reiniciar). Bandeja simulada salvo con
+  `RESEND_API_KEY` + `RESEND_FROM` (+ `PUBLIC_URL` para la baja); nunca envía de verdad desde demos de
+  visitantes ni a dominios de prueba (example.com, .test…). Remitente = nombre del estudio, respuestas a su correo.
 - `lib/views/*` HTML renderizado en servidor; `public/` CSS y JS del navegador.
+- Marca **ANAX · Firma** (logotipo ΛИΛX, la X azul `#2e7bff` es el único acento): `lib/views/brand.js`,
+  `public/anax.css` (portada y demo), capa ANAX al final de `public/styles.css` (panel y formulario;
+  el color del estudio solo en lo que ve su cliente). Tipografías Unbounded + Instrument Sans en `public/fonts/`.
+- Demo privada como la de ANAX Reservas: `/demo` pide el nombre del estudio → `lib/sandbox.js` crea un
+  estudio `sandbox` con datos ficticios (caduca a las 24 h, nunca envía correos reales) → `/demo/estudio`
+  muestra el móvil del cliente y el panel a la vez; `public/demo.js` avisa en directo (`/demo/ultimo`).
+  Tras firmar lleva al lado del estudio y ofrece la felicitación de cumpleaños: `/demo/cumple` la envía
+  (solo a quien aceptó promociones; si no, usa otro cliente de ejemplo y lo explica) y `/demo/correo/:id`
+  la enseña en el móvil como la vería el cliente en su correo.
 
 ## Versión 2 (piloto): carpeta `app/`
 - Next.js 16 (App Router, `cacheComponents: false`) + TypeScript estricto + Tailwind 4 + Drizzle + Postgres (Docker, puerto 5433).

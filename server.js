@@ -20,6 +20,7 @@ const { qrSvg } = require('./lib/qr');
 const pub = require('./lib/views/public');
 const panel = require('./lib/views/panel');
 const landing = require('./lib/views/landing');
+const sandbox = require('./lib/sandbox');
 const { SERVICES } = require('./lib/content');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -69,7 +70,7 @@ const html = (res, body, status = 200) => send(res, status, body);
 const json = (res, obj, status = 200) => send(res, status, JSON.stringify(obj), 'application/json; charset=utf-8');
 const redirect = (res, to, extra = {}) => { res.writeHead(303, { Location: to, ...extra }); res.end(); };
 
-const MIME = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const MIME = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 function serveStatic(res, rel) {
   const file = path.normalize(path.join(__dirname, 'public', rel));
   if (!file.startsWith(path.join(__dirname, 'public') + path.sep) || !fs.existsSync(file) || !MIME[path.extname(file)]) {
@@ -92,7 +93,9 @@ const FLASH = {
   anexo: { type: 'ok', text: 'Anexo guardado y PDF regenerado.' },
   ajustes: { type: 'ok', text: 'Ajustes guardados.' },
   cumple_cfg: { type: 'ok', text: 'Configuración de cumpleaños guardada.' },
-  cumple_ok: { type: 'ok', text: 'Felicitación enviada. La tienes en «Correos enviados».' },
+  cumple_ok: { type: 'ok', text: 'Felicitación enviada. La tienes en «Correos».' },
+  correo_ok: { type: 'ok', text: 'Correo enviado.' },
+  campana_ok: { type: 'ok', text: 'Envío masivo en marcha: se envían uno a uno.' },
 };
 
 // ---------------------------------------------------------------- sesiones
@@ -115,9 +118,31 @@ function isDemoSession(req) {
   return !!(s && s.demo);
 }
 
+// Estudio de prueba del visitante (sesión de demo sobre un estudio «sandbox» aún vigente).
+function demoSandbox(req) {
+  const studio = isDemoSession(req) && currentStudio(req);
+  if (!studio || !studio.sandbox || new Date(studio.expiresAt) < new Date()) return null;
+  return studio;
+}
+
+// Último consentimiento del estudio, para avisar en directo.
+function ultimoDe(studio) {
+  const list = db.q.consentsOf(studio.id);
+  const c = list[0];
+  const cl = c && db.q.client(c.clientId);
+  return {
+    total: list.length,
+    id: c ? c.id : null,
+    nombre: cl ? `${cl.firstName} ${cl.lastName}` : '',
+    servicio: c ? (SERVICES[c.service] ? SERVICES[c.service].label : c.service) : '',
+    hora: c ? c.createdAt : null,
+  };
+}
+
 // Acceso al panel sin contraseña desde /demo. Se desactiva con DEMO_OPEN=0.
 const demoOpen = () => process.env.DEMO_OPEN !== '0';
-const demoStudios = () => db.get().studios;
+const copiasDemo = new Map(); // «envíamelo a mi correo»: envíos por día y conexión
+const demoStudios = () => db.get().studios.filter((s) => !s.sandbox);
 
 // Datos de contacto comerciales (opcionales, en .env).
 function contact() {
@@ -144,21 +169,105 @@ async function handle(req, res) {
 
   if (method === 'GET' && p.startsWith('/static/')) return serveStatic(res, p.slice(8));
   if (method === 'GET' && p === '/health') return json(res, { ok: true });
+  email.setBase(baseUrl(req));
+
+  // Darse de baja de los correos del estudio (enlace al pie de cada correo)
+  if ((r = m(/^\/baja\/([0-9a-f]{32})$/))) {
+    const client = email.clientByUnsub(r[1]);
+    const studio = client && db.q.studioById(client.studioId);
+    if (!client || !studio) return html(res, pub.notFound('Enlace de baja no válido'), 404);
+    if (method === 'POST') {
+      if (client.marketing) email.unsubscribe(client);
+      return html(res, pub.baja(client, studio, { hecho: true }));
+    }
+    return html(res, pub.baja(client, studio, { hecho: !client.marketing }));
+  }
 
   // --- Público: portada comercial y demo guiada
   if (method === 'GET' && p === '/') return html(res, landing.home(demoStudios(), contact()));
+  // Demo privada: el visitante pone el nombre de su estudio y tiene su propia demo 24 h.
   if (method === 'GET' && p === '/demo') {
-    const studios = demoStudios();
-    const studio = studios.find((s) => s.slug === url.searchParams.get('estudio')) || studios[0];
-    if (!studio) return html(res, pub.notFound('No hay estudios de demostración'), 404);
+    const actual = demoSandbox(req);
+    if (actual && url.searchParams.get('nueva') !== '1') return redirect(res, '/demo/estudio');
+    return html(res, landing.demoStart(contact()));
+  }
+  if (method === 'POST' && p === '/demo') {
+    const body = await util.readForm(req);
+    const studio = await sandbox.crear({
+      nombre: body.nombre, tipo: body.tipo, ejemplo: body.inicio !== 'vacio',
+    });
+    console.log(`  ✔ Demo creada: ${studio.name} (${studio.slug})`);
+    // Los clientes de ejemplo que cumplen hoy ya tienen su felicitación automática (simulada).
+    await email.runBirthdayJob().catch(console.error);
+    return redirect(res, '/demo/estudio', { 'Set-Cookie': startSession(res, studio, { demo: true }) });
+  }
+  if (method === 'GET' && p === '/demo/estudio') {
+    const studio = demoSandbox(req);
+    if (!studio) return redirect(res, '/demo');
     const base = baseUrl(req);
     const phoneUrl = `${base}/s/${studio.slug}?demo=1`;
-    return html(res, landing.demo(studios, studio, { phoneUrl, qr: qrSvg(phoneUrl, { size: 200 }), lan: isLanUrl(base), open: demoOpen() }, contact()));
+    const vista = ['doble', 'cliente', 'estudio'].includes(url.searchParams.get('vista')) ? url.searchParams.get('vista') : 'doble';
+    return html(res, landing.demoWorkspace(studio, {
+      vista, phoneUrl, qr: qrSvg(phoneUrl, { size: 168 }), lan: isLanUrl(base), ultimo: ultimoDe(studio),
+    }, contact()));
+  }
+  // La felicitación de cumpleaños, enviada desde la demo: así le llega a tu cliente.
+  if (method === 'POST' && p === '/demo/cumple') {
+    const studio = demoSandbox(req);
+    if (!studio) return json(res, { error: 'Tu demo ha caducado: crea otra.' }, 401);
+    const body = await util.readForm(req);
+    const consent = db.q.consent(body.consent);
+    let client = consent && consent.studioId === studio.id ? db.q.client(consent.clientId) : null;
+    let nota = '';
+    if (!client || !client.marketing || !client.email) {
+      const otro = db.q.clientsOf(studio.id).find((c) => c.marketing && c.email && (!client || c.id !== client.id));
+      const quien = client ? client.firstName : 'Tu cliente';
+      const motivo = client && !client.email ? 'no dejó su correo' : 'no marcó la casilla de promociones, así que no se le escribe (RGPD)';
+      if (!otro) return json(res, { error: `${quien} ${motivo}. Vuelve a firmar marcando «regalo por mi cumpleaños» y pruébalo.` }, 422);
+      nota = `${quien} ${motivo}. Te enseñamos el correo de ${otro.firstName}, que sí lo aceptó.`;
+      client = otro;
+    }
+    const r = await email.sendBirthday(studio, client, { manual: true });
+    if (r.error) return json(res, { error: r.error }, 422);
+    return json(res, { ok: true, id: r.msg.id, nombre: client.firstName, para: client.email, codigo: r.msg.code, nota });
+  }
+  // «Envíamelo a mi correo»: copia real del correo de la demo a la dirección del visitante.
+  // No se guarda la dirección. Límites: 3 por demo y 5 por conexión al día.
+  if (method === 'POST' && p === '/demo/a-mi-correo') {
+    const studio = demoSandbox(req);
+    if (!studio) return json(res, { error: 'Tu demo ha caducado: crea otra.' }, 401);
+    const body = await util.readForm(req);
+    const mail = db.get().outbox.find((x) => x.id === body.correo && x.studioId === studio.id);
+    if (!mail) return json(res, { error: 'Primero envía la felicitación en la demo.' }, 404);
+    const ip = util.clientIp(req);
+    const hoy = new Date().toISOString().slice(0, 10);
+    const cuenta = copiasDemo.get(`${hoy}|${ip}`) || 0;
+    studio.demoCopias = studio.demoCopias || 0;
+    if (studio.demoCopias >= 3 || cuenta >= 5) return json(res, { error: 'Ya has recibido varias copias. Si quieres más, escríbenos.' }, 429);
+    const r2 = await email.sendDemoCopy(mail, body.para);
+    if (r2.error) return json(res, { error: r2.error }, 422);
+    studio.demoCopias++;
+    copiasDemo.set(`${hoy}|${ip}`, cuenta + 1);
+    db.save();
+    return json(res, { ok: true });
+  }
+  // El correo tal y como lo vería tu cliente en el móvil (solo los de tu propia demo).
+  if (method === 'GET' && (r = m(/^\/demo\/correo\/(\w+)$/))) {
+    const studio = demoSandbox(req);
+    const mail = studio && db.get().outbox.find((x) => x.id === r[1] && x.studioId === studio.id);
+    if (!mail) return html(res, pub.notFound('Correo no encontrado'), 404);
+    return html(res, landing.demoCorreo(studio, mail, db.q.client(mail.clientId)));
+  }
+  // «En directo»: la demo pregunta cada pocos segundos si ha llegado un consentimiento nuevo.
+  if (method === 'GET' && p === '/demo/ultimo') {
+    const studio = demoSandbox(req);
+    if (!studio) return json(res, { error: 'Sin demo' }, 401);
+    return json(res, ultimoDe(studio));
   }
   // Entrada al panel con un clic (solo en modo demo, datos ficticios)
   if (method === 'GET' && p === '/demo/entrar') {
     const studio = db.q.studioBySlug(url.searchParams.get('estudio')) || demoStudios()[0];
-    if (!demoOpen() || !studio) return redirect(res, '/panel/login');
+    if (!demoOpen() || !studio || studio.sandbox) return redirect(res, studio && studio.sandbox ? '/demo' : '/panel/login');
     const to = url.searchParams.get('ir') || '';
     const target = /^\/panel(\/[\w/-]*)?$/.test(to) ? to : '/panel';
     return redirect(res, target, { 'Set-Cookie': startSession(res, studio, { demo: true }) });
@@ -195,7 +304,7 @@ async function handle(req, res) {
     const demoMode = url.searchParams.get('demo') === '1';
     return html(res, pub.thanks(studio, consent, db.q.client(consent.clientId), {
       demo: demoMode,
-      panelHref: demoMode && demoOpen() ? `/demo/entrar?estudio=${encodeURIComponent(studio.slug)}&ir=${encodeURIComponent('/panel/consentimientos/' + consent.id)}` : null,
+      panelHref: demoMode && demoOpen() && !studio.sandbox ? `/demo/entrar?estudio=${encodeURIComponent(studio.slug)}&ir=${encodeURIComponent('/panel/consentimientos/' + consent.id)}` : null,
     }));
   }
 
@@ -208,13 +317,13 @@ async function handle(req, res) {
 
   // --- Acceso al panel
   if (method === 'GET' && p === '/panel/login') {
-    return html(res, pub.login(db.get().studios, { slug: url.searchParams.get('estudio') }));
+    return html(res, pub.login(demoStudios(), { slug: url.searchParams.get('estudio') }));
   }
   if (method === 'POST' && p === '/panel/login') {
     const body = await util.readForm(req);
     const studio = db.q.studioBySlug(body.slug);
     if (!studio || !util.checkPassword(String(body.password || ''), studio.salt, studio.passwordHash)) {
-      return html(res, pub.login(db.get().studios, { error: 'Contraseña incorrecta', slug: body.slug }), 401);
+      return html(res, pub.login(demoStudios(), { error: 'Contraseña incorrecta', slug: body.slug }), 401);
     }
     return redirect(res, '/panel', { 'Set-Cookie': startSession(res, studio) });
   }
@@ -222,7 +331,7 @@ async function handle(req, res) {
     const sid = util.parseCookies(req).sid;
     const wasDemo = isDemoSession(req);
     if (sid) sessions.delete(sid);
-    return redirect(res, wasDemo ? '/demo' : '/panel/login', { 'Set-Cookie': 'sid=; Path=/; Max-Age=0' });
+    return redirect(res, wasDemo ? '/demo?nueva=1' : '/panel/login', { 'Set-Cookie': 'sid=; Path=/; Max-Age=0' });
   }
 
   // --- Panel (requiere sesión)
@@ -265,7 +374,12 @@ async function handlePanel(req, res, url, p, studio) {
     };
     const upcoming = clients.map((client) => ({ client, days: util.daysToBirthday(client.birthDate) }))
       .filter((x) => x.days !== null && x.days <= 30).sort((a, b) => a.days - b.days).slice(0, 6);
-    return renderPanel(res, studio, 'resumen', panel.dashboard(studio, { stats, recent: all.slice(0, 8), clientsById, upcoming }), msg);
+    const atencion = {
+      tintas: all.filter((c) => c.service !== 'piercing' && !(c.annex && c.annex.inks.length)).slice(0, 3),
+      salud: all.filter((c) => Object.values(c.health).some(Boolean)).slice(0, 2),
+      cumple: upcoming.filter((x) => x.days === 0),
+    };
+    return renderPanel(res, studio, 'resumen', panel.dashboard(studio, { stats, recent: all.slice(0, 8), clientsById, upcoming, atencion }), msg);
   }
 
   // Consentimientos
@@ -290,7 +404,7 @@ async function handlePanel(req, res, url, p, studio) {
       const bytes = pdf.readStoredPdf(consent);
       verify = { ok: !!bytes && util.sha256(bytes) === consent.pdfHash };
     }
-    return renderPanel(res, studio, 'consentimientos', panel.consentDetail(studio, { consent, client: clientsById[consent.clientId], verify }), msg);
+    return renderPanel(res, studio, 'consentimientos', panel.consentDetail(studio, { consent, client: clientsById[consent.clientId], verify, nuevo: url.searchParams.get('nuevo') === '1' }), msg);
   }
 
   if (method === 'GET' && m(/^\/panel\/consentimientos\/(\w+)\/pdf$/)) {
@@ -342,6 +456,19 @@ async function handlePanel(req, res, url, p, studio) {
     return redirect(res, `/panel/correos/${result.msg.id}?msg=cumple_ok`);
   }
 
+  if (method === 'POST' && m(/^\/panel\/clientes\/(\w+)\/correo$/)) {
+    const client = clientsById[r[1]];
+    if (!client) return html(res, pub.notFound(), 404);
+    const { contenido, errores } = email.validarContenido(await util.readForm(req));
+    const result = errores.length ? { error: errores.join(' ') } : await email.sendCustom(studio, client, contenido);
+    if (result.error) {
+      return renderPanel(res, studio, 'clientes', panel.clientDetail(studio, {
+        client, consents: db.q.consentsOfClient(client.id), mails: db.q.outboxOf(studio.id).filter((x) => x.clientId === client.id), clientsById,
+      }), null, { type: 'bad', text: result.error });
+    }
+    return redirect(res, `/panel/correos/${result.msg.id}?msg=correo_ok`);
+  }
+
   // QR
   if (method === 'GET' && p === '/panel/qr') {
     const base = baseUrl(req);
@@ -373,9 +500,37 @@ async function handlePanel(req, res, url, p, studio) {
   }
 
   // Correos
+  const live = email.envioReal() && !studio.sandbox;
   if (method === 'GET' && p === '/panel/correos') {
-    const live = !!(process.env.RESEND_API_KEY && process.env.RESEND_FROM);
-    return renderPanel(res, studio, 'correos', panel.outbox(studio, { mails: db.q.outboxOf(studio.id), clientsById, live }), msg);
+    const campaigns = (state.campaigns || []).filter((c) => c.studioId === studio.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return renderPanel(res, studio, 'correos', panel.outbox(studio, {
+      mails: db.q.outboxOf(studio.id), clientsById, live, campaigns, audiencia: email.destinatarios(studio).length,
+    }), msg);
+  }
+  if (method === 'GET' && p === '/panel/correos/nuevo') {
+    return renderPanel(res, studio, 'correos', panel.campaignForm(studio, { audiencia: email.destinatarios(studio).length, live }), msg);
+  }
+  if (method === 'POST' && p === '/panel/correos/vista-previa') {
+    const { contenido } = email.validarContenido(await util.readForm(req));
+    const sample = email.destinatarios(studio)[0] || clients[0] || { firstName: 'Laura', lastName: 'Ejemplo' };
+    return html(res, email.customEmail(studio, sample, { ...contenido, subject: contenido.subject || '(sin asunto)', body: contenido.body || '(sin mensaje)' }).html);
+  }
+  if (method === 'POST' && p === '/panel/correos/nuevo') {
+    const { contenido, errores } = email.validarContenido(await util.readForm(req));
+    const audiencia = email.destinatarios(studio).length;
+    if (errores.length || !audiencia) {
+      return renderPanel(res, studio, 'correos', panel.campaignForm(studio, {
+        audiencia, live, valores: contenido, errores: errores.length ? errores : ['Ningún cliente ha aceptado recibir promociones todavía.'],
+      }));
+    }
+    const camp = email.createCampaign(studio, contenido);
+    return redirect(res, `/panel/correos/envio/${camp.id}?msg=campana_ok`);
+  }
+  if (method === 'GET' && m(/^\/panel\/correos\/envio\/(\w+)$/)) {
+    const camp = (state.campaigns || []).find((c) => c.id === r[1] && c.studioId === studio.id);
+    if (!camp) return html(res, pub.notFound(), 404);
+    const mails = state.outbox.filter((x) => x.campaignId === camp.id);
+    return renderPanel(res, studio, 'correos', panel.campaignView(studio, { camp, mails, clientsById }), msg);
   }
   if (method === 'GET' && m(/^\/panel\/correos\/(\w+)$/)) {
     const mail = state.outbox.find((x) => x.id === r[1] && x.studioId === studio.id);
@@ -443,7 +598,7 @@ async function main() {
 
   server.listen(PORT, HOST, async () => {
     const lan = util.lanAddresses();
-    console.log('\n  Consentimientos Digitales · Demo');
+    console.log('\n  ANAX Firma · Demo');
     console.log('  ─────────────────────────────────────────────');
     console.log(`  En este ordenador:   http://localhost:${PORT}`);
     for (const ip of lan) console.log(`  Desde el móvil:      http://${ip}:${PORT}`);
@@ -451,11 +606,14 @@ async function main() {
     console.log(`  Panel del estudio:   http://localhost:${PORT}/panel   (contraseña: demo1234)`);
     console.log('  ─────────────────────────────────────────────');
     console.log('  Pulsa Ctrl+C para detener.\n');
+    email.reanudarCampanas();
     const sent = await email.runBirthdayJob();
     if (sent) console.log(`  🎂 ${sent} felicitación(es) de cumpleaños enviada(s) hoy.`);
   });
 
   setInterval(() => { email.runBirthdayJob().catch(console.error); }, 3600000).unref();
+  // Las demos privadas caducan a las 24 h: limpieza cada hora.
+  setInterval(() => { try { sandbox.limpiar(); } catch (e) { console.error(e); } }, 3600000).unref();
 }
 
 if (require.main === module) main();
